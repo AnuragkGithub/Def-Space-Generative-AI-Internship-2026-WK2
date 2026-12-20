@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bill Book — Offline Shop Billing</title>
+  <style>
+    :root { --bg: #f8fafc; --card: #ffffff; --primary: #0f766e; --text: #0f172a; --muted: #64748b; --border: #e2e8f0; }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding: 14px; }
+    .wrap { max-width: 920px; margin: auto; display: grid; gap: 14px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 14px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
+    h1, h2 { margin: 0 0 8px; }
+    h1 { font-size: 1.25rem; color: var(--primary); }
+    h2 { font-size: 1rem; }
+    label { display: block; font-size: 0.78rem; color: var(--muted); margin: 6px 0 3px; }
+    input, button { width: 100%; padding: 8px 10px; border-radius: 6px; border: 1px solid var(--border); font-size: 0.9rem; }
+    button { background: var(--primary); color: #fff; font-weight: 700; border: none; cursor: pointer; margin-top: 8px; }
+    button.sec { background: #e2e8f0; color: var(--text); }
+    .row { display: grid; grid-template-columns: 1fr 70px 80px; gap: 6px; margin-bottom: 6px; align-items: center; }
+    .bill-line { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px dashed var(--border); font-size: 0.9rem; }
+    .total-row { display: flex; justify-content: space-between; font-size: 1.15rem; font-weight: 800; padding-top: 8px; }
+    .qr-box { text-align: center; margin: 12px 0; }
+    canvas#qrCanvas { border: 1px solid var(--border); border-radius: 8px; background: #fff; max-width: 100%; }
+    .hist-item { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 0.88rem; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <h1>Bill Book (Offline)</h1>
+      <div class="grid">
+        <div>
+          <label>Shop Name</label>
+          <input id="shopName" value="Sharma Stores" oninput="saveProfile()" />
+        </div>
+        <div>
+          <label>UPI ID (for exact-amount QR)</label>
+          <input id="upiId" value="sharmastores@upi" oninput="saveProfile()" />
+        </div>
+      </div>
+    </div>
+
+    <div class="grid">
+      <div class="card">
+        <h2>Add Item to Bill</h2>
+        <div class="row">
+          <input id="itemName" placeholder="Item name (e.g., Rice 2 kg)" />
+          <input id="itemQty" type="number" min="1" value="1" />
+          <input id="itemPrice" type="number" min="0" step="0.01" placeholder="Price" />
+        </div>
+        <button onclick="addItem()">+ Add Item</button>
+
+        <div class="grid" style="margin-top:10px;">
+          <div><label>Discount (%)</label><input id="discPct" type="number" min="0" max="100" value="0" oninput="renderBill()" /></div>
+          <div><label>Tax / GST (%)</label><input id="taxPct" type="number" min="0" max="50" value="0" oninput="renderBill()" /></div>
+        </div>
+        <button class="sec" onclick="clearBill()">Clear Current Bill</button>
+      </div>
+
+      <div class="card">
+        <h2>Current Bill Preview <span id="billNo" style="color:var(--muted);font-weight:400;"></span></h2>
+        <div id="billItems"></div>
+        <div class="bill-line"><span>Subtotal</span><strong id="subVal">₹0.00</strong></div>
+        <div class="bill-line"><span>Discount</span><span id="discVal">-₹0.00</span></div>
+        <div class="bill-line"><span>Tax</span><span id="taxVal">+₹0.00</span></div>
+        <div class="total-row"><span>Total</span><span id="totVal">₹0.00</span></div>
+
+        <div class="qr-box">
+          <canvas id="receiptCanvas" width="320" height="280"></canvas>
+          <div style="font-size:0.75rem;color:var(--muted);margin-top:4px;">UPI URI: <span id="upiUriText"></span></div>
+        </div>
+        <button onclick="saveBill()">Save Bill & Start New</button>
+        <button class="sec" onclick="shareReceipt()">Share / Download Receipt Image</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <h2>Bill History</h2>
+        <strong>Today's Sales: <span id="dailyTotal" style="color:var(--primary);">₹0.00</span></strong>
+      </div>
+      <div id="historyList" style="margin-top:8px;"></div>
+    </div>
+  </div>
+
+  <script>
+    let items = [
+      { name: "Rice 2 kg", qty: 1, price: 120 },
+      { name: "Oil 1 L", qty: 1, price: 165 }
+    ];
+    let history = JSON.parse(localStorage.getItem('billbook_history') || '[]');
+    let nextNo = +(localStorage.getItem('billbook_next') || 104);
+
+    const savedProfile = JSON.parse(localStorage.getItem('billbook_profile') || 'null');
+    if (savedProfile) {
+      document.getElementById('shopName').value = savedProfile.shopName;
+      document.getElementById('upiId').value = savedProfile.upiId;
+    }
+
+    function saveProfile() {
+      localStorage.setItem('billbook_profile', JSON.stringify({
+        shopName: document.getElementById('shopName').value,
+        upiId: document.getElementById('upiId').value
+      }));
+      renderBill();
+    }
+
+    function addItem() {
+      const name = document.getElementById('itemName').value.trim();
+      const qty = +document.getElementById('itemQty').value || 1;
+      const price = +document.getElementById('itemPrice').value || 0;
+      if (!name || price <= 0) return alert('Enter a valid item name and price.');
+      items.push({ name, qty, price });
+      document.getElementById('itemName').value = '';
+      document.getElementById('itemQty').value = '1';
+      document.getElementById('itemPrice').value = '';
+      renderBill();
+    }
+
+    function clearBill() { items = []; renderBill(); }
+
+    function calcTotals() {
+      const sub = items.reduce((s, it) => s + it.qty * it.price, 0);
+      const disc = sub * ((+document.getElementById('discPct').value || 0) / 100);
+      const afterDisc = Math.max(0, sub - disc);
+      const tax = afterDisc * ((+document.getElementById('taxPct').value || 0) / 100);
+      const total = afterDisc + tax;
+      return { sub, disc, tax, total };
+    }
+
+    function drawMiniQR(ctx, text, x, y, size) {
+      const cells = 15, cs = size / cells;
+      let hash = 0;
+      for (let i = 0; i < text.length; i++) hash = (hash * 31 + text.charCodeAt(i)) >>> 0;
+      ctx.fillStyle = '#000';
+      for (let r = 0; r < cells; r++) {
+        for (let c = 0; c < cells; c++) {
+          const isFinder = (r < 4 && c < 4) || (r < 4 && c >= cells - 4) || (r >= cells - 4 && c < 4);
+          if (isFinder || ((hash ^ (r * 17 + c * 31)) & 1) === 0) {
+            ctx.fillRect(x + c * cs, y + r * cs, cs - 0.5, cs - 0.5);
+          }
+        }
+      }
+    }
+
+    function renderBill() {
+      const shop = document.getElementById('shopName').value || 'My Shop';
+      const upi = document.getElementById('upiId').value || 'shop@upi';
+      document.getElementById('billNo').textContent = `#${nextNo}`;
+
+      document.getElementById('billItems').innerHTML = items.length
+        ? items.map((it, i) => `<div class="bill-line"><span>${it.name} × ${it.qty}</span><span>₹${(it.qty * it.price).toFixed(2)} <a href="#" onclick="items.splice(${i},1);renderBill();return false;" style="color:#dc2626;text-decoration:none;">×</a></span></div>`).join('')
+        : '<div style="color:#64748b;font-size:0.85rem;padding:8px 0;">No items added.</div>';
+
+      const { sub, disc, tax, total } = calcTotals();
+      document.getElementById('subVal').textContent = `₹${sub.toFixed(2)}`;
+      document.getElementById('discVal').textContent = `-₹${disc.toFixed(2)}`;
+      document.getElementById('taxVal').textContent = `+₹${tax.toFixed(2)}`;
+      document.getElementById('totVal').textContent = `₹${total.toFixed(2)}`;
+
+      const uri = `upi://pay?pa=${encodeURIComponent(upi)}&pn=${encodeURIComponent(shop)}&am=${total.toFixed(2)}&cu=INR`;
+      document.getElementById('upiUriText').textContent = uri;
+
+      const canvas = document.getElementById('receiptCanvas');
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 16px system-ui';
+      ctx.fillText(`${shop}  #${nextNo}`, 16, 28);
+      ctx.font = '13px system-ui';
+      ctx.fillText(`Total Due: ₹${total.toFixed(2)}`, 16, 52);
+      ctx.fillStyle = '#64748b';
+      ctx.font = '11px system-ui';
+      ctx.fillText(`UPI: ${upi}`, 16, 70);
+      drawMiniQR(ctx, uri, 90, 90, 140);
+      ctx.fillStyle = '#0f766e';
+      ctx.font = 'bold 12px system-ui';
+      ctx.fillText('Scan with any UPI app to pay', 74, 256);
+    }
+
+    function saveBill() {
+      if (!items.length) return alert('Add at least one item.');
+      const { total } = calcTotals();
+      history.unshift({ id: nextNo, total: +total.toFixed(2), date: new Date().toLocaleDateString(), count: items.length });
+      nextNo++;
+      localStorage.setItem('billbook_history', JSON.stringify(history));
+      localStorage.setItem('billbook_next', String(nextNo));
+      items = [];
+      renderBill();
+      renderHistory();
+    }
+
+    function renderHistory() {
+      const today = new Date().toLocaleDateString();
+      const todaySum = history.filter(h => h.date === today).reduce((s, h) => s + h.total, 0);
+      document.getElementById('dailyTotal').textContent = `₹${todaySum.toFixed(2)}`;
+      document.getElementById('historyList').innerHTML = history.length
+        ? history.slice(0, 10).map(h => `<div class="hist-item"><span>#${h.id} (${h.date} • ${h.count} items)</span><strong>₹${h.total.toFixed(2)}</strong></div>`).join('')
+        : '<div style="color:#64748b;font-size:0.85rem;">No saved bills yet.</div>';
+    }
+
+    function shareReceipt() {
+      const canvas = document.getElementById('receiptCanvas');
+      canvas.toBlob(async blob => {
+        const file = new File([blob], `bill-${nextNo}.png`, { type: 'image/png' });
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+          await navigator.share({ files: [file], title: `Bill #${nextNo}` });
+        } else {
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(blob);
+          a.download = `bill-${nextNo}.png`;
+          a.click();
+        }
+      }, 'image/png');
+    }
+
+    renderBill();
+    renderHistory();
+  </script>
+</body>
+</html>

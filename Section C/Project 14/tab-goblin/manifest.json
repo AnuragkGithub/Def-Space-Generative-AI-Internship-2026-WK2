@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "Tab Goblin",
+  "version": "1.0",
+  "description": "Sleeps ignored tabs without closing them and saves sessions.",
+  "permissions": ["tabs", "storage"],
+  "action": {
+    "default_popup": "popup.html"
+  }
+}

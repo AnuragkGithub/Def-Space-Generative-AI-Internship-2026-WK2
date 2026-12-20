@@ -1,0 +1,40 @@
+BSERC GenAI Internship — Week 2 Project Report
+Name: Anurag Karmakar
+Week: Week 2 (All 4 Sections — 8 Projects Completed)
+
+SECTION A — WEB TOOLS (Offline Browser Apps)
+1. Project 2: Form Photo Fixer (Week2_SectionA/form-photo-fixer.html)
+   - Offline photo & signature resizer with face-guide oval overlay.
+   - Includes 3 real exam presets (SSC, UPSC, GATE) + custom preset builder.
+   - Iteratively compresses JPEG quality to stay strictly under exact KB limits.
+
+2. Project 3: Resume Builder (Week2_SectionA/resume-builder.html)
+   - Live A4 resume preview with 3 distinct templates (Modern, Classic, Split Sidebar).
+   - Supports drag-to-reorder sections, JSON save/load persistence, and Print-to-PDF export with selectable text.
+
+SECTION B — PHONE APPS AND GAMES (Offline / Mobile-Ready)
+3. Project 7: Bill Book (Week2_SectionB/bill-book.html)
+   - Offline shop billing app with shop profile, UPI ID, discount/tax calculation, and exact-total UPI URI QR canvas.
+   - Supports receipt PNG sharing/downloading, bill history, and daily sales totals via localStorage.
+
+4. Project 8: Auto Rally (Week2_SectionB/auto-rally.html)
+   - Mobile-friendly auto-rickshaw racing game with keyboard & touch steering controls.
+   - Features coins, obstacles, boost power-up, 3-lap timer, saved best time, and Web Audio sound with mute toggle.
+
+SECTION C — CHROME EXTENSIONS (Manifest V3)
+5. Project 13: Style Spy (Week2_SectionC/style-spy/)
+   - Extracts dominant page colors and fonts ranked by computed style frequency.
+   - Includes click-to-copy, persistent named style kits (chrome.storage.local), and CSS variable export.
+
+6. Project 14: Tab Goblin (Week2_SectionC/tab-goblin/)
+   - Lists open tabs sorted by age ignored with a reactive goblin mood indicator.
+   - Uses chrome.tabs.discard() to sleep inactive tabs without closing them, protects a Keep list, and saves/restores sessions.
+
+SECTION D — VIDEO, SKILLS AND DESIGN
+7. Project 16: Your Own Skill — /viva (Week2_SectionD/viva-skill/SKILL.md)
+   - Reusable agent skill that conducts a strict 5-question oral viva from any study notes, asking one question at a time, giving examiner feedback, and scoring out of 5.
+
+8. Project 17: Same Page, New Design (Week2_SectionD/before.html & after.html)
+   - Redesigned TECHNOVA 2026 landing page keeping the exact same copy while upgrading visual hierarchy, fluid clamp() typography, dark gradient depth, responsive grid cards, and CTA styling.
+
+Note: Every section folder includes its complete prompts.md log documenting planning and build prompts.

@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <style>
+    body { width: 340px; font-family: system-ui, sans-serif; margin: 0; padding: 12px; background: #0f172a; color: #f8fafc; font-size: 12px; }
+    .banner { background: #1e293b; padding: 10px; border-radius: 8px; display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+    .row { display: flex; gap: 6px; margin-bottom: 8px; }
+    button { background: #22c55e; color: #0f172a; border: none; padding: 6px 10px; border-radius: 5px; font-weight: 700; cursor: pointer; font-size: 11px; }
+    button.sec { background: #334155; color: #f8fafc; }
+    .tab { background: #1e293b; padding: 6px 8px; border-radius: 6px; margin-bottom: 5px; display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+    .title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+  </style>
+</head>
+<body>
+  <div class="banner">
+    <div><strong id="count">0 tabs</strong><div id="mood" style="color:#94a3b8;font-size:11px;">Goblin is calm</div></div>
+    <div id="emoji" style="font-size:24px;">😴</div>
+  </div>
+  <div class="row">
+    <button id="feedBtn" style="flex:1;">Feed Goblin (Sleep Old Tabs)</button>
+    <button id="saveBtn" class="sec">Save</button>
+    <button id="restoreBtn" class="sec">Restore</button>
+  </div>
+  <div id="list" style="max-height:260px; overflow-y:auto;"></div>
+  <script src="popup.js"></script>
+</body>
+</html>

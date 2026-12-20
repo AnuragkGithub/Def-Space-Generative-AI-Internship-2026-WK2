@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>Auto Rally — Offline Racing Game</title>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, sans-serif; touch-action: none; }
+    body { margin: 0; background: #0f172a; color: #fff; display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+    .hud { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; background: #1e293b; font-size: 0.9rem; font-weight: 700; gap: 8px; }
+    canvas { flex: 1; width: 100%; display: block; background: #16a34a; }
+    .controls { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; padding: 10px; background: #1e293b; }
+    button { padding: 12px; border: none; border-radius: 8px; font-size: 1rem; font-weight: 700; background: #334155; color: #fff; cursor: pointer; }
+    button.primary { background: #facc15; color: #0f172a; }
+    button.small { padding: 6px 10px; font-size: 0.8rem; }
+  </style>
+</head>
+<body>
+  <div class="hud">
+    <div>🪙 <span id="coins">0</span></div>
+    <div>Lap <span id="lap">1</span>/3</div>
+    <div>⏱ <span id="time">0.0s</span></div>
+    <div>Best: <span id="best">--</span></div>
+    <button class="small" id="muteBtn" onclick="toggleMute()">🔊</button>
+  </div>
+  <canvas id="game"></canvas>
+  <div class="controls">
+    <button id="leftBtn">◀ Left</button>
+    <button class="primary" onclick="restartGame()">Restart</button>
+    <button id="rightBtn">Right ▶</button>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d');
+    let muted = false;
+    let audioCtx = null;
+
+    function beep(freq, dur = 0.08) {
+      if (muted) return;
+      try {
+        audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+        const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+        o.frequency.value = freq; o.connect(g); g.connect(audioCtx.destination);
+        g.gain.value = 0.06; o.start(); o.stop(audioCtx.currentTime + dur);
+      } catch {}
+    }
+
+    function toggleMute() {
+      muted = !muted;
+      document.getElementById('muteBtn').textContent = muted ? '🔇' : '🔊';
+    }
+
+    let autoX = 0, roadOffset = 0, speed = 6, boostTimer = 0;
+    let coins = 0, distance = 0, lap = 1, startTime = Date.now(), finished = false;
+    let keys = { left: false, right: false };
+    let items = [];
+    const LAP_DIST = 1800;
+
+    const savedBest = localStorage.getItem('autorally_best');
+    if (savedBest) document.getElementById('best').textContent = savedBest + 's';
+
+    function spawnItem() {
+      const lanes = [-0.7, 0, 0.7];
+      const lane = lanes[Math.floor(Math.random() * lanes.length)];
+      const r = Math.random();
+      const type = r < 0.55 ? 'coin' : r < 0.85 ? 'obstacle' : 'boost';
+      items.push({ lane, y: -40, type });
+    }
+
+    function restartGame() {
+      autoX = 0; speed = 6; boostTimer = 0; coins = 0; distance = 0; lap = 1;
+      startTime = Date.now(); finished = false; items = [];
+      document.getElementById('coins').textContent = '0';
+      document.getElementById('lap').textContent = '1';
+    }
+
+    window.addEventListener('keydown', e => {
+      if (e.key === 'ArrowLeft' || e.key === 'a') keys.left = true;
+      if (e.key === 'ArrowRight' || e.key === 'd') keys.right = true;
+    });
+    window.addEventListener('keyup', e => {
+      if (e.key === 'ArrowLeft' || e.key === 'a') keys.left = false;
+      if (e.key === 'ArrowRight' || e.key === 'd') keys.right = false;
+    });
+
+    const lBtn = document.getElementById('leftBtn'), rBtn = document.getElementById('rightBtn');
+    ['pointerdown','touchstart'].forEach(ev => {
+      lBtn.addEventListener(ev, e => { e.preventDefault(); keys.left = true; });
+      rBtn.addEventListener(ev, e => { e.preventDefault(); keys.right = true; });
+    });
+    ['pointerup','pointerleave','touchend'].forEach(ev => {
+      lBtn.addEventListener(ev, () => keys.left = false);
+      rBtn.addEventListener(ev, () => keys.right = false);
+    });
+
+    function loop() {
+      canvas.width = canvas.clientWidth;
+      canvas.height = canvas.clientHeight;
+      const w = canvas.width, h = canvas.height;
+      const roadW = Math.min(340, w * 0.72), roadX = (w - roadW) / 2;
+
+      if (!finished) {
+        if (keys.left) autoX = Math.max(-0.85, autoX - 0.06);
+        if (keys.right) autoX = Math.min(0.85, autoX + 0.06);
+
+        const curSpeed = boostTimer > 0 ? speed * 1.6 : speed;
+        if (boostTimer > 0) boostTimer--;
+        roadOffset = (roadOffset + curSpeed) % 60;
+        distance += curSpeed;
+
+        const newLap = Math.min(3, Math.floor(distance / LAP_DIST) + 1);
+        if (newLap > lap) { lap = newLap; beep(660, 0.15); document.getElementById('lap').textContent = lap; }
+
+        if (distance >= LAP_DIST * 3) {
+          finished = true;
+          const elapsed = ((Date.now() - startTime) / 1000).toFixed(1);
+          const prev = parseFloat(localStorage.getItem('autorally_best') || '9999');
+          if (parseFloat(elapsed) < prev) {
+            localStorage.setItem('autorally_best', elapsed);
+            document.getElementById('best').textContent = elapsed + 's';
+          }
+          beep(880, 0.25);
+        }
+
+        if (Math.random() < 0.04) spawnItem();
+        items.forEach(it => it.y += curSpeed);
+
+        const px = w / 2 + autoX * (roadW / 2 - 24);
+        const py = h - 75;
+        items = items.filter(it => {
+          const ix = w / 2 + it.lane * (roadW / 2 - 24);
+          if (Math.abs(ix - px) < 32 && Math.abs(it.y - py) < 36) {
+            if (it.type === 'coin') { coins++; document.getElementById('coins').textContent = coins; beep(520); }
+            else if (it.type === 'boost') { boostTimer = 120; beep(780, 0.12); }
+            else { distance = Math.max(0, distance - 80); beep(160, 0.18); }
+            return false;
+          }
+          return it.y < h + 40;
+        });
+
+        document.getElementById('time').textContent = ((Date.now() - startTime) / 1000).toFixed(1) + 's';
+      }
+
+      // Draw grass & road
+      ctx.fillStyle = '#15803d';
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(roadX, 0, roadW, h);
+
+      // Dashed lane line
+      ctx.fillStyle = '#f8fafc';
+      for (let y = -60 + roadOffset; y < h; y += 60) {
+        ctx.fillRect(w / 2 - 4, y, 8, 32);
+      }
+
+      // Draw items
+      items.forEach(it => {
+        const ix = w / 2 + it.lane * (roadW / 2 - 24);
+        ctx.font = '26px system-ui';
+        ctx.textAlign = 'center';
+        ctx.fillText(it.type === 'coin' ? '🪙' : it.type === 'boost' ? '⚡' : '🪨', ix, it.y);
+      });
+
+      // Draw auto-rickshaw
+      const px = w / 2 + autoX * (roadW / 2 - 24);
+      const py = h - 75;
+      ctx.fillStyle = boostTimer > 0 ? '#38bdf8' : '#facc15';
+      ctx.fillRect(px - 20, py - 24, 40, 48);
+      ctx.fillStyle = '#16a34a';
+      ctx.fillRect(px - 20, py + 4, 40, 20);
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(px - 14, py - 14, 28, 14);
+
+      if (finished) {
+        ctx.fillStyle = 'rgba(15,23,42,0.82)';
+        ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = '#facc15';
+        ctx.font = 'bold 28px system-ui';
+        ctx.textAlign = 'center';
+        ctx.fillText('Race Finished!', w / 2, h / 2 - 10);
+        ctx.fillStyle = '#fff';
+        ctx.font = '16px system-ui';
+        ctx.fillText(`Time: ${document.getElementById('time').textContent} • Coins: ${coins}`, w / 2, h / 2 + 22);
+      }
+
+      requestAnimationFrame(loop);
+    }
+    loop();
+  </script>
+</body>
+</html>

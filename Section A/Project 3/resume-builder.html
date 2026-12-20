@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Form Photo & Signature Fixer (Offline)</title>
+  <style>
+    :root { --bg: #0f172a; --card: #1e293b; --accent: #38bdf8; --ok: #22c55e; --text: #f8fafc; --muted: #94a3b8; }
+    * { box-sizing: border-box; font-family: system-ui, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding: 16px; }
+    .wrap { max-width: 960px; margin: auto; display: grid; gap: 16px; }
+    .card { background: var(--card); padding: 16px; border-radius: 12px; border: 1px solid #334155; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+    label { display: block; font-size: 0.85rem; color: var(--muted); margin: 8px 0 4px; }
+    select, input, button { width: 100%; padding: 8px 10px; border-radius: 6px; border: 1px solid #334155; background: #0b1120; color: var(--text); }
+    button { background: var(--accent); color: #0f172a; font-weight: 700; cursor: pointer; border: none; margin-top: 10px; }
+    button.sec { background: #334155; color: var(--text); }
+    .stage { position: relative; background: #0b1120; border: 1px dashed #475569; border-radius: 8px; display: flex; align-items: center; justify-content: center; padding: 10px; min-height: 220px; }
+    canvas { max-width: 100%; border: 1px solid #475569; background: #fff; }
+    .status { margin-top: 8px; font-size: 0.9rem; font-weight: 600; color: var(--ok); }
+    .row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <h1 style="margin:0 0 4px; font-size:1.3rem;">Form Photo & Signature Fixer</h1>
+      <small style="color:var(--muted)">100% Offline • Auto-compresses to exact KB limits for Indian exam & job forms</small>
+      <div class="grid" style="margin-top:10px;">
+        <div>
+          <label>Select Form Preset</label>
+          <select id="presetSelect" onchange="applyPreset()">
+            <option value="ssc">SSC CGL/CHSL (Photo: 200x230, 50KB | Sign: 140x60, 20KB)</option>
+            <option value="upsc">UPSC CSE (Photo: 350x350, 300KB | Sign: 350x150, 300KB)</option>
+            <option value="gate">GATE / JAM (Photo: 480x640, 200KB | Sign: 560x160, 80KB)</option>
+            <option value="custom">Custom Preset</option>
+          </select>
+        </div>
+        <div class="row" id="customBox" style="display:none;">
+          <div><label>W (px)</label><input id="cW" type="number" value="300" onchange="applyPreset()"></div>
+          <div><label>H (px)</label><input id="cH" type="number" value="350" onchange="applyPreset()"></div>
+          <div><label>Max KB</label><input id="cKB" type="number" value="50" onchange="applyPreset()"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="grid">
+      <div class="card">
+        <strong>1. Passport Photo (with Face Guide)</strong>
+        <label>Upload Photo</label>
+        <input type="file" accept="image/*" onchange="loadImg(event, 'photo')" />
+        <label>Zoom / Crop Scale</label>
+        <input type="range" id="pZoom" min="0.5" max="2.5" step="0.05" value="1" oninput="render('photo')" />
+        <div class="stage"><canvas id="photoCanvas" width="200" height="230"></canvas></div>
+        <div class="status" id="photoStatus">Upload a photo to begin</div>
+        <button onclick="download('photo')">Download Photo (JPG)</button>
+      </div>
+
+      <div class="card">
+        <strong>2. Signature</strong>
+        <label>Upload Signature</label>
+        <input type="file" accept="image/*" onchange="loadImg(event, 'sig')" />
+        <label>Zoom / Crop Scale</label>
+        <input type="range" id="sZoom" min="0.5" max="2.5" step="0.05" value="1" oninput="render('sig')" />
+        <div class="stage"><canvas id="sigCanvas" width="140" height="60"></canvas></div>
+        <div class="status" id="sigStatus">Upload a signature to begin</div>
+        <button onclick="download('sig')">Download Signature (JPG)</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const presets = {
+      ssc: { pw: 200, ph: 230, pkb: 50, sw: 140, sh: 60, skb: 20 },
+      upsc: { pw: 350, ph: 350, pkb: 300, sw: 350, sh: 150, skb: 300 },
+      gate: { pw: 480, ph: 640, pkb: 200, sw: 560, sh: 160, skb: 80 }
+    };
+    const imgs = { photo: null, sig: null };
+    const blobs = { photo: null, sig: null };
+
+    function getCfg() {
+      const k = document.getElementById('presetSelect').value;
+      if (k !== 'custom') return presets[k];
+      const w = +document.getElementById('cW').value || 300;
+      const h = +document.getElementById('cH').value || 350;
+      const kb = +document.getElementById('cKB').value || 50;
+      return { pw: w, ph: h, pkb: kb, sw: w, sh: Math.round(h * 0.4), skb: kb };
+    }
+
+    function applyPreset() {
+      const isCustom = document.getElementById('presetSelect').value === 'custom';
+      document.getElementById('customBox').style.display = isCustom ? 'grid' : 'none';
+      if (imgs.photo) render('photo');
+      if (imgs.sig) render('sig');
+    }
+
+    function loadImg(e, type) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = ev => {
+        const im = new Image();
+        im.onload = () => { imgs[type] = im; render(type); };
+        im.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function render(type) {
+      const cfg = getCfg();
+      const c = document.getElementById(type === 'photo' ? 'photoCanvas' : 'sigCanvas');
+      const ctx = c.getContext('2d');
+      c.width = type === 'photo' ? cfg.pw : cfg.sw;
+      c.height = type === 'photo' ? cfg.ph : cfg.sh;
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, c.width, c.height);
+
+      const im = imgs[type];
+      if (im) {
+        const zoom = +document.getElementById(type === 'photo' ? 'pZoom' : 'sZoom').value;
+        const scale = Math.max(c.width / im.width, c.height / im.height) * zoom;
+        const dw = im.width * scale, dh = im.height * scale;
+        ctx.drawImage(im, (c.width - dw) / 2, (c.height - dh) / 2, dw, dh);
+      }
+
+      if (type === 'photo') {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(56,189,248,0.75)';
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.ellipse(c.width / 2, c.height * 0.44, c.width * 0.28, c.height * 0.30, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+      compressToLimit(c, type, type === 'photo' ? cfg.pkb : cfg.skb);
+    }
+
+    function compressToLimit(canvas, type, maxKB) {
+      let q = 0.95;
+      const step = () => {
+        canvas.toBlob(blob => {
+          const kb = blob.size / 1024;
+          if (kb <= maxKB || q <= 0.1) {
+            blobs[type] = blob;
+            document.getElementById(type === 'photo' ? 'photoStatus' : 'sigStatus').textContent =
+              `Ready: ${kb.toFixed(1)} KB (Limit: ${maxKB} KB • ${canvas.width}×${canvas.height}px)`;
+          } else {
+            q -= 0.05;
+            step();
+          }
+        }, 'image/jpeg', q);
+      };
+      step();
+    }
+
+    function download(type) {
+      if (!blobs[type]) return alert('Upload an image first.');
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blobs[type]);
+      a.download = `form_${type}.jpg`;
+      a.click();
+    }
+  </script>
+</body>
+</html>
